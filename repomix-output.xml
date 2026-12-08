@@ -1,0 +1,1748 @@
+This file is a merged representation of the entire codebase, combined into a single document by Repomix.
+
+<file_summary>
+This section contains a summary of this file.
+
+<purpose>
+This file contains a packed representation of the entire repository's contents.
+It is designed to be easily consumable by AI systems for analysis, code review,
+or other automated processes.
+</purpose>
+
+<file_format>
+The content is organized as follows:
+1. This summary section
+2. Repository information
+3. Directory structure
+4. Repository files (if enabled)
+5. Multiple file entries, each consisting of:
+  - File path as an attribute
+  - Full contents of the file
+</file_format>
+
+<usage_guidelines>
+- This file should be treated as read-only. Any changes should be made to the
+  original repository files, not this packed version.
+- When processing this file, use the file path to distinguish
+  between different files in the repository.
+- Be aware that this file may contain sensitive information. Handle it with
+  the same level of security as you would the original repository.
+</usage_guidelines>
+
+<notes>
+- Some files may have been excluded based on .gitignore rules and Repomix's configuration
+- Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
+- Files matching patterns in .gitignore are excluded
+- Files matching default ignore patterns are excluded
+- Files are sorted by Git change count (files with more changes are at the bottom)
+</notes>
+
+</file_summary>
+
+<directory_structure>
+components/
+  bar/
+    sub/
+      BatteryWidget.qml
+      ClockWidget.qml
+      ConnectionsWidget.qml
+      MenuWidget.qml
+      SystemPillWidget.qml
+      WorkspacesWidget.qml
+    Bar.qml
+  popups/
+    ActionCenter.qml
+    calendar_sync.py
+    CalendarPopup.qml
+    MusicCenter.qml
+.gitignore
+shell.qml
+ShellState.qml
+Theme.qml
+</directory_structure>
+
+<files>
+This section contains the contents of the repository's files.
+
+<file path="components/bar/sub/BatteryWidget.qml">
+import QtQuick
+import Quickshell.Services.UPower
+import ".."
+
+Rectangle {
+    implicitWidth: battContent.implicitWidth + 20
+    implicitHeight: 30
+    radius: 15
+    color: Theme.bgAlt
+
+    // Acceso directo al dispositivo de pantalla y estado de carga
+    readonly property var device: UPower.displayDevice
+    readonly property int capacity: device ? Math.round(device.percentage * 100) : 0
+    readonly property bool isCharging: !UPower.onBattery
+
+    Row {
+        id: battContent
+        anchors.centerIn: parent
+        spacing: 8
+
+        Text {
+            text: isCharging ? "" : (capacity > 20 ? "" : "")
+            color: capacity <= 20 && !isCharging ? Theme.red : Theme.green
+            font.family: Theme.font
+            font.pixelSize: 13
+            anchors.verticalCenter: parent.verticalCenter
+        }
+
+        Text {
+            text: capacity + "%"
+            color: Theme.white
+            font.family: Theme.font
+            font.pixelSize: 13
+            font.bold: true
+            anchors.verticalCenter: parent.verticalCenter
+        }
+    }
+}
+</file>
+
+<file path="components/bar/sub/ClockWidget.qml">
+import QtQuick
+import "../../.."
+
+Rectangle {
+    implicitWidth: clockLabel.implicitWidth + 24
+    implicitHeight: 30
+    radius: 15
+    color: ShellState.activePopup === "calendar" ? Theme.bgHover : Theme.bgAlt
+
+    property string timeStr: ""
+
+    Timer {
+        interval: 1000
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: parent.timeStr = Qt.formatDateTime(new Date(), "hh:mm AP")
+    }
+
+    Text {
+        id: clockLabel
+        anchors.centerIn: parent
+        text: parent.timeStr
+        color: Theme.white
+        font.family: Theme.font
+        font.pixelSize: 13
+        font.bold: true
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
+        onClicked: ShellState.togglePopup("calendar")
+    }
+}
+</file>
+
+<file path="components/bar/sub/ConnectionsWidget.qml">
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import "../../.."
+
+Rectangle {
+    implicitWidth: connRow.implicitWidth + 28
+    implicitHeight: 30
+    radius: 15
+    color: Theme.bgAlt
+
+    property string ssid: ""
+    property bool btOn: false
+
+    Process {
+        id: netProc
+        command: ["sh", "-c", "nmcli -t -f active,ssid dev wifi | grep -E '^(yes|sí):' | cut -d: -f2"]
+        running: true
+        stdout: SplitParser {
+            onRead: data => parent.parent.ssid = data.trim()
+        }
+    }
+
+    Process {
+        id: btProc
+        command: ["sh", "-c", "bluetoothctl show | grep -q 'Powered: yes' && echo 1 || echo 0"]
+        running: true
+        stdout: SplitParser {
+            onRead: data => parent.parent.btOn = (data.trim() === "1")
+        }
+    }
+
+    Timer {
+        interval: 4000
+        running: true
+        repeat: true
+        onTriggered: {
+            netProc.running = true
+            btProc.running = true
+        }
+    }
+
+    Row {
+        id: connRow
+        anchors.centerIn: parent
+        spacing: 12
+
+        // Bluetooth
+        Item {
+            implicitWidth: btText.implicitWidth
+            implicitHeight: 30
+
+            Text {
+                id: btText
+                anchors.centerIn: parent
+                text: btOn ? "" : "󰂲"
+                color: Theme.blue
+                font.family: Theme.font
+                font.pixelSize: 15
+                font.bold: true
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: Quickshell.execDetached(["blueman-manager"])
+            }
+        }
+
+        // WiFi
+        Item {
+            implicitWidth: wifiRow.implicitWidth
+            implicitHeight: 30
+
+            Row {
+                id: wifiRow
+                anchors.centerIn: parent
+                spacing: 6
+
+                Text {
+                    text: ssid !== "" ? "󰤨" : "󰌙"
+                    color: ssid !== "" ? Theme.green : Theme.red
+                    font.family: Theme.font
+                    font.pixelSize: 14
+                }
+
+                Text {
+                    text: ssid !== "" ? ssid : "Offline"
+                    color: Theme.yellow
+                    font.family: Theme.font
+                    font.pixelSize: 13
+                    font.bold: true
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                cursorShape: Qt.PointingHandCursor
+                onClicked: mouse => {
+                    if (mouse.button === Qt.LeftButton) {
+                        ShellState.togglePopup("actioncenter")
+                    } else {
+                        Quickshell.execDetached(["cinnamon-settings", "network"])
+                    }
+                }
+            }
+        }
+    }
+}
+</file>
+
+<file path="components/bar/sub/MenuWidget.qml">
+import QtQuick
+import "../../.."
+
+Rectangle {
+    implicitWidth: 34
+    implicitHeight: 30
+    radius: 15
+    color: "transparent"
+
+    Text {
+        anchors.centerIn: parent
+        text: "󰮫"
+        color: mouseArea.containsMouse || ShellState.activePopup === "actioncenter" ? Theme.red : Theme.yellow
+        font.family: Theme.font
+        font.pixelSize: 20
+        font.bold: true
+
+        Behavior on color { ColorAnimation { duration: 150 } }
+    }
+
+    MouseArea {
+        id: mouseArea
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: ShellState.togglePopup("actioncenter")
+    }
+}
+</file>
+
+<file path="components/bar/sub/SystemPillWidget.qml">
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import Quickshell.Services.UPower
+import "../../.."
+
+Rectangle {
+    implicitWidth: pillRow.implicitWidth + 28
+    implicitHeight: 30
+    radius: 15
+    color: Theme.bgAlt
+
+    property int volume: 0
+    property int brightness: 100
+
+    readonly property var battDevice: UPower.displayDevice
+    readonly property int capacity: battDevice ? Math.round(battDevice.percentage * 100) : 100
+    readonly property bool isCharging: !UPower.onBattery
+
+    Process {
+        id: volProc
+        command: ["sh", "-c", "pamixer --get-volume 2>/dev/null || wpctl get-volume @DEFAULT_AUDIO_SINK@ | awk '{print int($2*100)}'"]
+        running: true
+        stdout: SplitParser {
+            onRead: data => parent.parent.volume = parseInt(data.trim()) || 0
+        }
+    }
+
+    Process {
+        id: briProc
+        command: ["sh", "-c", "brightnessctl -m | cut -d, -f4 | tr -d '%'"]
+        running: true
+        stdout: SplitParser {
+            onRead: data => parent.parent.brightness = parseInt(data.trim()) || 100
+        }
+    }
+
+    Timer {
+        interval: 1500
+        running: true
+        repeat: true
+        onTriggered: {
+            volProc.running = true
+            briProc.running = true
+        }
+    }
+
+    Row {
+        id: pillRow
+        anchors.centerIn: parent
+        spacing: 14
+
+        // 1. VOLUMEN (Abre MusicCenter)
+        Item {
+            implicitWidth: volRow.implicitWidth
+            implicitHeight: 30
+
+            Row {
+                id: volRow
+                anchors.centerIn: parent
+                spacing: 6
+
+                Text {
+                    text: volume === 0 ? "" : (volume < 50 ? "" : "")
+                    color: Theme.blue
+                    font.family: Theme.font
+                    font.pixelSize: 14
+                }
+                Text {
+                    text: volume + "%"
+                    color: Theme.white
+                    font.family: Theme.font
+                    font.pixelSize: 13
+                    font.bold: true
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                cursorShape: Qt.PointingHandCursor
+                onClicked: mouse => {
+                    if (mouse.button === Qt.LeftButton) {
+                        ShellState.togglePopup("music")
+                    } else {
+                        Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"])
+                        volProc.running = true
+                    }
+                }
+                onWheel: wheel => {
+                    if (wheel.angleDelta.y > 0)
+                        Quickshell.execDetached(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "0.05+", "-l", "1.0"])
+                    else
+                        Quickshell.execDetached(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "0.05-"])
+                    volProc.running = true
+                }
+            }
+        }
+
+        // 2. BRILLO (Abre ActionCenter)
+        Item {
+            implicitWidth: briRow.implicitWidth
+            implicitHeight: 30
+
+            Row {
+                id: briRow
+                anchors.centerIn: parent
+                spacing: 6
+
+                Text {
+                    text: "󰌵"
+                    color: Theme.yellow
+                    font.family: Theme.font
+                    font.pixelSize: 14
+                }
+                Text {
+                    text: brightness + "%"
+                    color: Theme.white
+                    font.family: Theme.font
+                    font.pixelSize: 13
+                    font.bold: true
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: ShellState.togglePopup("actioncenter")
+                onWheel: wheel => {
+                    if (wheel.angleDelta.y > 0)
+                        Quickshell.execDetached(["brightnessctl", "set", "+10%"])
+                    else
+                        Quickshell.execDetached(["brightnessctl", "set", "10%-"])
+                    briProc.running = true
+                }
+            }
+        }
+
+        // 3. BATERÍA
+        Row {
+            spacing: 6
+            anchors.verticalCenter: parent.verticalCenter
+
+            Text {
+                text: isCharging ? "" : (capacity > 20 ? "" : "")
+                color: capacity <= 20 && !isCharging ? Theme.red : Theme.green
+                font.family: Theme.font
+                font.pixelSize: 13
+            }
+            Text {
+                text: capacity + "%"
+                color: Theme.white
+                font.family: Theme.font
+                font.pixelSize: 13
+                font.bold: true
+            }
+        }
+    }
+}
+</file>
+
+<file path="components/bar/sub/WorkspacesWidget.qml">
+import QtQuick
+import Quickshell
+import "../../.."
+
+Rectangle {
+    implicitWidth: wsRow.implicitWidth + 16
+    implicitHeight: 30
+    radius: 15
+    color: Theme.bgAlt
+
+    Row {
+        id: wsRow
+        anchors.centerIn: parent
+        spacing: 6
+
+        // Fijamos el modelo en 10 para dibujar siempre los workspaces del 1 al 10
+        Repeater {
+            model: 10
+
+            Rectangle {
+                // index va de 0 a 9, así que sumamos 1 para tener del 1 al 10
+                readonly property int wsIdx: index + 1
+
+                // Buscamos si este workspace (1..10) existe actualmente en Niri
+                readonly property var wsData: {
+                    for (var i = 0; i < ShellState.workspaces.length; i++) {
+                        if (ShellState.workspaces[i].idx === wsIdx) {
+                            return ShellState.workspaces[i]
+                        }
+                    }
+                    return null
+                }
+
+                // Estados: Activo (Amarillo), Con ventanas (Azul), Vacío/Persistente (Morado)
+                readonly property bool isActive: wsData ? (wsData.is_active === true) : false
+                readonly property bool hasWindows: wsData ? (wsData.active_window_id !== null) : false
+
+                width: isActive ? 38 : 20
+                height: 20
+                radius: 15
+                color: isActive ? Theme.yellow : (hasWindows ? Theme.blue : Theme.purpleLight)
+                anchors.verticalCenter: parent.verticalCenter
+
+                // Animación elástica idéntica a tu Waybar
+                Behavior on width { NumberAnimation { duration: 250; easing.type: Easing.OutBack } }
+                Behavior on color { ColorAnimation { duration: 200 } }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        Quickshell.execDetached(["niri", "msg", "action", "focus-workspace", wsIdx.toString()])
+                    }
+                }
+            }
+        }
+    }
+}
+</file>
+
+<file path="components/bar/Bar.qml">
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+import "../.."
+import "sub"
+
+PanelWindow {
+    id: barWindow
+
+    WlrLayershell.layer: WlrLayer.Top
+    WlrLayershell.namespace: "quickshell-bar"
+    WlrLayershell.exclusiveZone: 50
+
+    anchors {
+        top: true
+        left: true
+        right: true
+    }
+
+    height: 55
+    color: "transparent"
+
+    Rectangle {
+        id: barBackground
+        anchors {
+            top: parent.top
+            topMargin: 8
+            horizontalCenter: parent.horizontalCenter
+        }
+        width: Math.min(parent.width - 40, 1800)
+        height: 44
+        radius: 15
+        color: Theme.bgMain
+        border.width: 1
+        border.color: Theme.bgAlt
+
+        Item {
+            anchors.fill: parent
+            anchors.leftMargin: 14
+            anchors.rightMargin: 14
+
+            // --- IZQUIERDA: Power + Reloj + [Bluetooth | WiFi] ---
+            Row {
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 8
+
+                MenuWidget {}
+                ClockWidget {}
+                ConnectionsWidget {}
+            }
+
+            // --- CENTRO: Workspaces dinámicos de Niri ---
+            Row {
+                anchors.centerIn: parent
+                WorkspacesWidget {}
+            }
+
+            // --- DERECHA: Ventana Activa + [Vol | Bri | Bat] + [Idioma | SwayNC] ---
+            Row {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 8
+
+                // Píldora de Ventana Activa (se oculta sola si el escritorio está vacío)
+                Rectangle {
+                    visible: ShellState.activeWindowTitle !== ""
+                    implicitWidth: winText.implicitWidth + 24
+                    implicitHeight: 30
+                    radius: 15
+                    color: Theme.bgAlt
+
+                    Text {
+                        id: winText
+                        anchors.centerIn: parent
+                        text: ShellState.activeWindowTitle
+                        color: Theme.yellow
+                        font.family: Theme.font
+                        font.pixelSize: 13
+                        font.bold: true
+                    }
+                }
+
+                // Píldora Triple: Audio + Brillo + Batería
+                SystemPillWidget {}
+
+                // Píldora: Idioma + Notificaciones (SwayNC)
+                Rectangle {
+                    implicitWidth: rightPill.implicitWidth + 24
+                    implicitHeight: 30
+                    radius: 15
+                    color: Theme.bgAlt
+
+                    Row {
+                        id: rightPill
+                        anchors.centerIn: parent
+                        spacing: 8
+
+                        Text {
+                            text: ShellState.kbLayout
+                            color: Theme.yellow
+                            font.family: Theme.font
+                            font.pixelSize: 13
+                            font.bold: true
+                        }
+
+                        Text {
+                            text: ""
+                            color: Theme.yellow
+                            font.family: Theme.font
+                            font.pixelSize: 13
+                        }
+
+                        Item {
+                            implicitWidth: 20
+                            implicitHeight: 30
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: ""
+                                color: Theme.red
+                                font.family: Theme.font
+                                font.pixelSize: 14
+                                font.bold: true
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: mouse => {
+                                    if (mouse.button === Qt.LeftButton)
+                                        Quickshell.execDetached(["swaync-client", "-t", "-sw"])
+                                    else
+                                        Quickshell.execDetached(["swaync-client", "-d", "-sw"])
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+</file>
+
+<file path="components/popups/ActionCenter.qml">
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+import Quickshell.Io
+import "../.."
+
+PanelWindow {
+    id: acWindow
+    visible: ShellState.activePopup === "actioncenter"
+
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.namespace: "quickshell-actioncenter"
+    WlrLayershell.exclusiveZone: -1
+
+    anchors {
+        top: true
+        left: true
+    }
+    margins {
+        top: 62
+        left: 20
+    }
+
+    width: 330
+    height: 560
+    color: "transparent"
+
+    property string username: "aleslul"
+    property string hostname: "arch"
+    property string uptime: "0 mins"
+    property string cpuUsage: "0%"
+    property string ramUsage: "0G"
+    property string diskUsage: "0G"
+    property int volumeVal: 50
+    property int brightVal: 100
+    property bool wifiEnabled: true
+    property bool btEnabled: true
+    property bool nightEnabled: false
+
+    Process {
+        id: sysInfoProc
+        command: ["sh", "-c", "
+            echo 'USER:'$(whoami)
+            echo 'HOST:'$(cat /etc/hostname)
+            echo 'UP:'$(uptime -p | cut -c3-)
+            echo 'CPU:'$(awk '/^cpu / {usage=($2+$4)*100/($2+$4+$5)} END {printf \"%.0f%%\", usage}' /proc/stat)
+            echo 'RAM:'$(free -h | awk '/^Mem:/ {print $3}')
+            echo 'DISK:'$(df -h / | awk 'NR==2 {print $3}')
+            echo 'VOL:'$(pamixer --get-volume 2>/dev/null || wpctl get-volume @DEFAULT_AUDIO_SINK@ | awk '{print int($2*100)}')
+            echo 'BRI:'$(brightnessctl -m | cut -d, -f4 | tr -d '%')
+            rfkill list wifi | grep -q 'Soft blocked: no' && echo 'WIFI:1' || echo 'WIFI:0'
+            bluetoothctl show | grep -q 'Powered: yes' && echo 'BT:1' || echo 'BT:0'
+            pgrep -x hyprsunset >/dev/null && echo 'NIGHT:1' || echo 'NIGHT:0'
+        "]
+        running: acWindow.visible
+        stdout: SplitParser {
+            onRead: line => {
+                if (line.startsWith("USER:")) acWindow.username = line.substring(5).trim()
+                else if (line.startsWith("HOST:")) acWindow.hostname = line.substring(5).trim()
+                else if (line.startsWith("UP:")) acWindow.uptime = line.substring(3).trim()
+                else if (line.startsWith("CPU:")) acWindow.cpuUsage = line.substring(4).trim()
+                else if (line.startsWith("RAM:")) acWindow.ramUsage = line.substring(4).trim()
+                else if (line.startsWith("DISK:")) acWindow.diskUsage = line.substring(5).trim()
+                else if (line.startsWith("VOL:")) acWindow.volumeVal = parseInt(line.substring(4)) || 0
+                else if (line.startsWith("BRI:")) acWindow.brightVal = parseInt(line.substring(4)) || 100
+                else if (line.startsWith("WIFI:")) acWindow.wifiEnabled = (line.substring(5).trim() === "1")
+                else if (line.startsWith("BT:")) acWindow.btEnabled = (line.substring(3).trim() === "1")
+                else if (line.startsWith("NIGHT:")) acWindow.nightEnabled = (line.substring(6).trim() === "1")
+            }
+        }
+    }
+
+    Timer {
+        interval: 2000
+        running: acWindow.visible
+        repeat: true
+        onTriggered: sysInfoProc.running = true
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: Theme.bgMain
+        radius: 18
+        border.width: 2
+        border.color: Theme.bgAlt
+
+        Column {
+            anchors.fill: parent
+            anchors.margins: 14
+            spacing: 12
+
+            // 1. TOPCENTER: Perfil + CPU/RAM/DISK
+            Row {
+                spacing: 12
+                width: parent.width
+
+                Rectangle {
+                    width: 80
+                    height: 80
+                    radius: 12
+                    color: Theme.bgAlt
+                    clip: true
+
+                    Image {
+                        anchors.fill: parent
+                        source: "file:///home/aleslul/Imágenes/aleslul.jpeg"
+                        fillMode: Image.PreserveAspectCrop
+                        visible: status === Image.Ready
+                    }
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "󰣇"
+                        color: Theme.blue
+                        font.family: Theme.font
+                        font.pixelSize: 36
+                        visible: parent.children[0].status !== Image.Ready
+                    }
+                }
+
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 4
+
+                    Text {
+                        text: "󰣇 " + acWindow.username
+                        color: Theme.white
+                        font.family: Theme.font
+                        font.pixelSize: 15
+                        font.bold: true
+                    }
+                    Text {
+                        text: acWindow.username + "@" + acWindow.hostname
+                        color: Theme.red
+                        font.family: Theme.font
+                        font.pixelSize: 12
+                        font.bold: true
+                    }
+                    Text {
+                        text: acWindow.uptime
+                        color: Theme.blue
+                        font.family: Theme.font
+                        font.pixelSize: 11
+                    }
+                }
+            }
+
+            // Métricas CPU / RAM / DISK
+            Rectangle {
+                width: parent.width
+                height: 64
+                radius: 15
+                color: Theme.bgAlt
+
+                Row {
+                    anchors.centerIn: parent
+                    spacing: 36
+
+                    Column {
+                        spacing: 2
+                        Text { text: ""; color: Theme.blue; font.family: Theme.font; font.pixelSize: 20; anchors.horizontalCenter: parent.horizontalCenter }
+                        Text { text: acWindow.cpuUsage; color: Theme.blue; font.family: Theme.font; font.pixelSize: 13; font.bold: true; anchors.horizontalCenter: parent.horizontalCenter }
+                    }
+                    Column {
+                        spacing: 2
+                        Text { text: ""; color: Theme.green; font.family: Theme.font; font.pixelSize: 20; anchors.horizontalCenter: parent.horizontalCenter }
+                        Text { text: acWindow.ramUsage; color: Theme.green; font.family: Theme.font; font.pixelSize: 13; font.bold: true; anchors.horizontalCenter: parent.horizontalCenter }
+                    }
+                    Column {
+                        spacing: 2
+                        Text { text: "󰋊"; color: Theme.red; font.family: Theme.font; font.pixelSize: 20; anchors.horizontalCenter: parent.horizontalCenter }
+                        Text { text: acWindow.diskUsage; color: Theme.red; font.family: Theme.font; font.pixelSize: 13; font.bold: true; anchors.horizontalCenter: parent.horizontalCenter }
+                    }
+                }
+            }
+
+            // 2. MIDDLECENTER: Sliders de Volumen y Brillo
+            Rectangle {
+                width: parent.width
+                height: 82
+                radius: 15
+                color: Theme.bgAlt
+
+                Column {
+                    anchors.centerIn: parent
+                    width: parent.width - 28
+                    spacing: 14
+
+                    // Slider Volumen
+                    Row {
+                        width: parent.width
+                        spacing: 14
+                        Text {
+                            text: ""
+                            color: Theme.yellow
+                            font.family: Theme.font
+                            font.pixelSize: 16
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Rectangle {
+                            id: volBar
+                            width: parent.width - 34
+                            height: 8
+                            radius: 4
+                            color: Theme.bgMain
+                            anchors.verticalCenter: parent.verticalCenter
+
+                            Rectangle {
+                                width: parent.width * (Math.min(acWindow.volumeVal, 100) / 100)
+                                height: parent.height
+                                radius: 4
+                                color: Theme.green
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                function setVol(mouseX) {
+                                    var pct = Math.max(0, Math.min(100, Math.round((mouseX / volBar.width) * 100)))
+                                    acWindow.volumeVal = pct
+                                    Quickshell.execDetached(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", (pct / 100).toString()])
+                                }
+                                onPressed: mouse => setVol(mouse.x)
+                                onPositionChanged: mouse => { if (pressed) setVol(mouse.x) }
+                            }
+                        }
+                    }
+
+                    // Slider Brillo
+                    Row {
+                        width: parent.width
+                        spacing: 14
+                        Text {
+                            text: ""
+                            color: Theme.yellow
+                            font.family: Theme.font
+                            font.pixelSize: 16
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Rectangle {
+                            id: briBar
+                            width: parent.width - 34
+                            height: 8
+                            radius: 4
+                            color: Theme.bgMain
+                            anchors.verticalCenter: parent.verticalCenter
+
+                            Rectangle {
+                                width: parent.width * (Math.min(acWindow.brightVal, 100) / 100)
+                                height: parent.height
+                                radius: 4
+                                color: Theme.green
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                function setBri(mouseX) {
+                                    var pct = Math.max(5, Math.min(100, Math.round((mouseX / briBar.width) * 100)))
+                                    acWindow.brightVal = pct
+                                    Quickshell.execDetached(["brightnessctl", "set", pct + "%"])
+                                }
+                                onPressed: mouse => setBri(mouse.x)
+                                onPositionChanged: mouse => { if (pressed) setBri(mouse.x) }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. BOTTOMCENTER: Grid 3x3 de botones rápidos
+            Rectangle {
+                width: parent.width
+                height: 190
+                radius: 15
+                color: Theme.bgAlt
+
+                Grid {
+                    anchors.centerIn: parent
+                    columns: 3
+                    spacing: 10
+
+                    // Fila 1: WiFi, Bluetooth, NightLight
+                    QuickButton {
+                        icon: "󰤨"
+                        activeState: acWindow.wifiEnabled
+                        onClicked: {
+                            Quickshell.execDetached(["rfkill", acWindow.wifiEnabled ? "block" : "unblock", "wifi"])
+                            acWindow.wifiEnabled = !acWindow.wifiEnabled
+                        }
+                    }
+                    QuickButton {
+                        icon: ""
+                        activeState: acWindow.btEnabled
+                        onClicked: {
+                            Quickshell.execDetached(["bluetoothctl", "power", acWindow.btEnabled ? "off" : "on"])
+                            acWindow.btEnabled = !acWindow.btEnabled
+                        }
+                    }
+                    QuickButton {
+                        icon: ""
+                        activeState: acWindow.nightEnabled
+                        onClicked: {
+                            if (acWindow.nightEnabled)
+                                Quickshell.execDetached(["pkill", "-x", "hyprsunset"])
+                            else
+                                Quickshell.execDetached(["hyprsunset", "-t", "5000"])
+                            acWindow.nightEnabled = !acWindow.nightEnabled
+                        }
+                    }
+
+                    // Fila 2: Screenshot, Thunar, Settings
+                    QuickButton {
+                        icon: "󰹑"
+                        onClicked: {
+                            ShellState.activePopup = ""
+                            Quickshell.execDetached(["niri", "msg", "action", "screenshot"])
+                        }
+                    }
+                    QuickButton {
+                        icon: ""
+                        onClicked: {
+                            ShellState.activePopup = ""
+                            Quickshell.execDetached(["thunar"])
+                        }
+                    }
+                    QuickButton {
+                        icon: ""
+                        onClicked: {
+                            ShellState.activePopup = ""
+                            Quickshell.execDetached(["cinnamon-settings"])
+                        }
+                    }
+
+                    // Fila 3: Steam, VS Code, Actualizar Arch
+                    QuickButton {
+                        icon: "󰓓"
+                        onClicked: {
+                            ShellState.activePopup = ""
+                            Quickshell.execDetached(["steam"])
+                        }
+                    }
+                    QuickButton {
+                        icon: "󰨞"
+                        onClicked: {
+                            ShellState.activePopup = ""
+                            Quickshell.execDetached(["code"])
+                        }
+                    }
+                    QuickButton {
+                        icon: ""
+                        onClicked: {
+                            ShellState.activePopup = ""
+                            Quickshell.execDetached(["alacritty", "-e", "sh", "-c", "sudo pacman -Syu; exec zsh"])
+                        }
+                    }
+                }
+            }
+
+            // 4. POWERMENU: Apagar, Reiniciar, Bloquear, Salir de Niri
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 6
+
+                PowerBtn { icon: ""; accent: Theme.red;    cmd: ["systemctl", "poweroff"] }
+                PowerBtn { icon: ""; accent: Theme.blue;   cmd: ["systemctl", "reboot"] }
+                PowerBtn { icon: ""; accent: Theme.green;  cmd: ["hyprlock"] }
+                PowerBtn { icon: "󰈆"; accent: Theme.yellow; cmd: ["niri", "msg", "action", "quit"] }
+            }
+        }
+    }
+
+    component QuickButton: Rectangle {
+        property string icon: ""
+        property bool activeState: false
+        signal clicked()
+
+        width: 82
+        height: 48
+        radius: 16
+        color: activeState ? (ma.containsMouse ? Theme.bgMain : Theme.red) : (ma.containsMouse ? Theme.red : Theme.bgMain)
+
+        Behavior on color { ColorAnimation { duration: 150 } }
+
+        Text {
+            anchors.centerIn: parent
+            text: parent.icon
+            color: parent.activeState ? (ma.containsMouse ? Theme.green : Theme.bgMain) : (ma.containsMouse ? Theme.bgMain : Theme.green)
+            font.family: Theme.font
+            font.pixelSize: 20
+        }
+
+        MouseArea {
+            id: ma
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: parent.clicked()
+        }
+    }
+
+    component PowerBtn: Rectangle {
+        property string icon: ""
+        property color accent: Theme.red
+        property var cmd: []
+
+        width: 70
+        height: 44
+        radius: 12
+        color: pma.containsMouse ? accent : Theme.bgAlt
+
+        Behavior on color { ColorAnimation { duration: 150 } }
+
+        Text {
+            anchors.centerIn: parent
+            text: parent.icon
+            color: pma.containsMouse ? Theme.bgMain : parent.accent
+            font.family: Theme.font
+            font.pixelSize: 20
+            font.bold: true
+        }
+
+        MouseArea {
+            id: pma
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+                ShellState.activePopup = ""
+                Quickshell.execDetached(parent.cmd)
+            }
+        }
+    }
+}
+</file>
+
+<file path="components/popups/calendar_sync.py">
+#!/usr/bin/env python3
+import sys
+import json
+import subprocess
+from datetime import datetime
+
+def main():
+    target_date = sys.argv[1] if len(sys.argv) > 1 else datetime.now().strftime('%Y-%m-%d')
+    
+    # Manejo para agregar un evento
+    if len(sys.argv) >= 4 and sys.argv[1] == "--add":
+        title = sys.argv[2]
+        when = sys.argv[3]
+        try:
+            subprocess.run(["gcalcli", "add", "--title", title, "--when", when], check=True)
+            print(json.dumps([{"status": "success"}]))
+        except Exception as e:
+            print(json.dumps([{"status": "error", "message": str(e)}]))
+        return
+
+    # Consulta de agenda
+    try:
+        cmd = ["gcalcli", "--conky", "agenda", target_date, target_date]
+        result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        
+        events = []
+        if result.returncode == 0 and result.stdout.strip():
+            for line in result.stdout.splitlines():
+                line = line.strip()
+                if not line or "No events found" in line:
+                    continue
+                
+                parts = line.split(maxsplit=2)
+                if len(parts) >= 2:
+                    time_str = parts[0] + " " + parts[1] if ":" in parts[1] else parts[0]
+                    title_str = parts[2] if len(parts) > 2 else (parts[1] if ":" not in parts[1] else "Evento")
+                    events.append({"title": title_str.strip(), "time": time_str.strip()})
+        
+        if not events:
+            events = [{"title": "No hay eventos programados", "time": "Libre"}]
+            
+        print(json.dumps(events))
+    except Exception:
+        print(json.dumps([{"title": "Error al conectar con Google", "time": "--:--"}]))
+
+if __name__ == "__main__":
+    main()
+</file>
+
+<file path="components/popups/CalendarPopup.qml">
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+import Quickshell.Io
+import "../.."
+
+PanelWindow {
+    id: calWindow
+    visible: ShellState.activePopup === "calendar"
+
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.namespace: "quickshell-calendar"
+    WlrLayershell.exclusiveZone: -1
+
+    anchors {
+        top: true
+        left: true
+    }
+    margins {
+        top: 62
+        left: 65
+    }
+
+    width: 620
+    height: 380
+    color: "transparent"
+
+    property var currentDate: new Date()
+    property int currentYear: currentDate.getFullYear()
+    property int currentMonth: currentDate.getMonth()
+    property int selectedDay: currentDate.getDate()
+
+    property var eventList: []
+
+    function getSelectedDateString() {
+        var m = currentMonth + 1
+        var mStr = m < 10 ? "0" + m : "" + m
+        var dStr = selectedDay < 10 ? "0" + selectedDay : "" + selectedDay
+        return currentYear + "-" + mStr + "-" + dStr
+    }
+
+    Process {
+        id: fetchEventsProc
+        command: ["python3", "/home/aleslul/.config/quickshell/components/popups/calendar_sync.py", calWindow.getSelectedDateString()]
+        running: calWindow.visible
+        stdout: SplitParser {
+            onRead: data => {
+                try {
+                    var parsed = JSON.parse(data.trim())
+                    if (Array.isArray(parsed)) {
+                        calWindow.eventList = parsed
+                    }
+                } catch(e) {
+                    calWindow.eventList = [{"title": "Sin eventos", "time": "--:--"}]
+                }
+            }
+        }
+    }
+
+    onSelectedDayChanged: if (calWindow.visible) fetchEventsProc.running = true
+    onCurrentMonthChanged: if (calWindow.visible) fetchEventsProc.running = true
+
+    readonly property var monthNames: [
+        "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+        "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
+    ]
+
+    function daysInMonth(year, month) {
+        return new Date(year, month + 1, 0).getDate()
+    }
+
+    function firstDayOffset(year, month) {
+        var d = new Date(year, month, 1).getDay()
+        return d === 0 ? 6 : d - 1
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: Theme.bgMain
+        radius: 18
+        border.width: 2
+        border.color: Theme.bgAlt
+
+        Row {
+            anchors.fill: parent
+            anchors.margins: 16
+            spacing: 16
+
+            // --- SECCIÓN IZQUIERDA: CALENDARIO ---
+            Column {
+                width: 320
+                spacing: 12
+
+                Row {
+                    width: parent.width
+                    spacing: 10
+
+                    Rectangle {
+                        width: 30; height: 30; radius: 8; color: Theme.bgAlt
+                        Text { anchors.centerIn: parent; text: "󰁍"; color: Theme.white; font.family: Theme.font }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (calWindow.currentMonth === 0) {
+                                    calWindow.currentMonth = 11; calWindow.currentYear--
+                                } else { calWindow.currentMonth-- }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        width: parent.width - 80; height: 30; radius: 8; color: Theme.bgAlt
+                        Text {
+                            anchors.centerIn: parent
+                            text: calWindow.monthNames[calWindow.currentMonth] + " " + calWindow.currentYear
+                            color: Theme.yellow
+                            font.family: Theme.font
+                            font.pixelSize: 14
+                            font.bold: true
+                        }
+                    }
+
+                    Rectangle {
+                        width: 30; height: 30; radius: 8; color: Theme.bgAlt
+                        Text { anchors.centerIn: parent; text: "󰁔"; color: Theme.white; font.family: Theme.font }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (calWindow.currentMonth === 11) {
+                                    calWindow.currentMonth = 0; calWindow.currentYear++
+                                } else { calWindow.currentMonth++ }
+                            }
+                        }
+                    }
+                }
+
+                Row {
+                    spacing: 10
+                    Repeater {
+                        model: ["Lu", "Ma", "Mi", "Ju", "Vi", "Sa", "Do"]
+                        Text {
+                            width: 36; horizontalAlignment: Text.AlignHCenter
+                            text: modelData; color: Theme.red; font.family: Theme.font; font.pixelSize: 12; font.bold: true
+                        }
+                    }
+                }
+
+                Grid {
+                    columns: 7
+                    spacing: 8
+
+                    Repeater {
+                        model: 42
+                        Rectangle {
+                            required property int index
+                            property int offset: calWindow.firstDayOffset(calWindow.currentYear, calWindow.currentMonth)
+                            property int totalDays: calWindow.daysInMonth(calWindow.currentYear, calWindow.currentMonth)
+                            property int dayNum: index - offset + 1
+                            property bool isValid: dayNum >= 1 && dayNum <= totalDays
+                            property bool isToday: isValid && dayNum === currentDate.getDate() && calWindow.currentMonth === currentDate.getMonth() && calWindow.currentYear === currentDate.getFullYear()
+                            property bool isSelected: isValid && dayNum === calWindow.selectedDay
+
+                            width: 36
+                            height: 36
+                            radius: 10
+                            color: isSelected ? Theme.blue : (isToday ? Theme.bgAlt : "transparent")
+                            border.width: isToday && !isSelected ? 1 : 0
+                            border.color: Theme.yellow
+
+                            Column {
+                                anchors.centerIn: parent
+                                spacing: 2
+
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: parent.parent.isValid ? parent.parent.dayNum : ""
+                                    color: parent.parent.isSelected ? Theme.bgMain : Theme.white
+                                    font.family: Theme.font
+                                    font.pixelSize: 13
+                                    font.bold: parent.parent.isToday || parent.parent.isSelected
+                                }
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (parent.isValid) calWindow.selectedDay = parent.dayNum
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // --- SECCIÓN DERECHA: AGENDA Y EVENTOS ---
+            Rectangle {
+                width: 242
+                height: parent.height
+                radius: 12
+                color: Theme.bgAlt
+
+                Column {
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    spacing: 10
+
+                    Text {
+                        text: "Eventos del " + calWindow.selectedDay + " de " + calWindow.monthNames[calWindow.currentMonth]
+                        color: Theme.yellow
+                        font.family: Theme.font
+                        font.pixelSize: 12
+                        font.bold: true
+                    }
+
+                    ListView {
+                        width: parent.width
+                        height: 190
+                        model: calWindow.eventList
+                        clip: true
+                        spacing: 6
+                        delegate: Rectangle {
+                            width: parent.width; height: 42
+                            color: Theme.bgMain; radius: 8
+                            Row {
+                                anchors.fill: parent; anchors.margins: 8; spacing: 8
+                                Text { text: "•"; color: Theme.green; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
+                                Column {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 2
+                                    Text { text: modelData.title; color: Theme.white; font.pixelSize: 11; font.bold: true; width: 180; elide: Text.ElideRight }
+                                    Text { text: modelData.time; color: Theme.blue; font.pixelSize: 10 }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        width: parent.width; height: 32; radius: 8; color: Theme.green
+                        Text {
+                            anchors.centerIn: parent
+                            text: "+ Agregar Evento"
+                            color: Theme.bgMain
+                            font.family: Theme.font
+                            font.pixelSize: 12
+                            font.bold: true
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                var titleText = "Tarea Quickshell (" + calWindow.selectedDay + "/" + (calWindow.currentMonth + 1) + ")"
+                                var dateStr = calWindow.getSelectedDateString()
+                                Quickshell.execDetached(["python3", "/home/aleslul/.config/quickshell/components/popups/calendar_sync.py", "--add", titleText, dateStr])
+                                fetchEventsProc.running = true
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+</file>
+
+<file path="components/popups/MusicCenter.qml">
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+import Quickshell.Io
+import "../.."
+
+PanelWindow {
+    id: musicWindow
+    visible: ShellState.activePopup === "music"
+
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.namespace: "quickshell-music"
+    WlrLayershell.exclusiveZone: -1
+
+    anchors {
+        top: true
+    }
+    margins {
+        top: 62
+    }
+
+    width: 430
+    height: 135
+    color: "transparent"
+
+    property string title: "Sin reproducción"
+    property string posStr: "0:00"
+    property string lenStr: "0:00"
+    property int pct: 0
+    property bool isPlaying: false
+    property string artUrl: ""
+
+    Process {
+        id: mprisProc
+        command: ["sh", "-c", "
+            echo 'TITLE:'$(playerctl metadata --format '{{ title }}' 2>/dev/null | cut -c1-28)
+            echo 'STATUS:'$(playerctl status 2>/dev/null)
+            echo 'POS:'$(playerctl metadata --format '{{ duration(position) }}' 2>/dev/null)
+            echo 'LEN:'$(playerctl metadata --format '{{ duration(mpris:length) }}' 2>/dev/null)
+            echo 'PCT:'$(playerctl metadata --format '{{ position / (mpris:length / 100) }}' 2>/dev/null | cut -d. -f1)
+            echo 'ART:'$(playerctl metadata --format '{{ mpris:artUrl }}' 2>/dev/null)
+        "]
+        running: musicWindow.visible
+        stdout: SplitParser {
+            onRead: line => {
+                if (line.startsWith("TITLE:")) {
+                    var t = line.substring(6).trim()
+                    musicWindow.title = t !== "" ? t : "Offline"
+                }
+                else if (line.startsWith("STATUS:")) musicWindow.isPlaying = (line.substring(7).trim() === "Playing")
+                else if (line.startsWith("POS:")) musicWindow.posStr = line.substring(4).trim() || "0:00"
+                else if (line.startsWith("LEN:")) musicWindow.lenStr = line.substring(4).trim() || "0:00"
+                else if (line.startsWith("PCT:")) musicWindow.pct = parseInt(line.substring(4).trim()) || 0
+                else if (line.startsWith("ART:")) musicWindow.artUrl = line.substring(4).trim()
+            }
+        }
+    }
+
+    Timer {
+        interval: 1000
+        running: musicWindow.visible
+        repeat: true
+        onTriggered: mprisProc.running = true
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: Theme.bgMain
+        radius: 16
+        border.width: 2
+        border.color: Theme.bgAlt
+
+        Row {
+            anchors.fill: parent
+            anchors.margins: 12
+            spacing: 12
+
+            // Carátula del álbum
+            Rectangle {
+                width: 95
+                height: 95
+                radius: 12
+                color: Theme.bgAlt
+                anchors.verticalCenter: parent.verticalCenter
+                clip: true
+
+                Image {
+                    anchors.fill: parent
+                    source: musicWindow.artUrl
+                    fillMode: Image.PreserveAspectCrop
+                    visible: musicWindow.artUrl !== ""
+                }
+
+                Text {
+                    anchors.centerIn: parent
+                    text: ""
+                    color: Theme.green
+                    font.family: Theme.font
+                    font.pixelSize: 38
+                    visible: musicWindow.artUrl === ""
+                }
+            }
+
+            // Controles de música
+            Rectangle {
+                width: parent.width - 107
+                height: parent.height
+                radius: 12
+                color: Theme.bgAlt
+
+                Column {
+                    anchors.centerIn: parent
+                    width: parent.width - 24
+                    spacing: 8
+
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: musicWindow.title
+                        color: Theme.yellow
+                        font.family: Theme.font
+                        font.pixelSize: 14
+                        font.bold: true
+                    }
+
+                    // Barra de progreso
+                    Row {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        spacing: 8
+
+                        Text { text: musicWindow.posStr; color: Theme.green; font.family: Theme.font; font.pixelSize: 10 }
+                        Rectangle {
+                            width: 155
+                            height: 6
+                            radius: 3
+                            color: Theme.purple
+                            anchors.verticalCenter: parent.verticalCenter
+
+                            Rectangle {
+                                width: parent.width * (Math.min(musicWindow.pct, 100) / 100)
+                                height: parent.height
+                                radius: 3
+                                color: Theme.blue
+                            }
+                        }
+                        Text { text: musicWindow.lenStr; color: Theme.green; font.family: Theme.font; font.pixelSize: 10 }
+                    }
+
+                    // Botones Anterior / Play / Siguiente
+                    Row {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        spacing: 14
+
+                        MusicBtn { icon: ""; cmd: ["playerctl", "loop", "Playlist"] }
+                        MusicBtn { icon: "󰒮"; cmd: ["playerctl", "previous"] }
+
+                        // Botón Play destacado en morado como en tu EWW
+                        Rectangle {
+                            width: 38
+                            height: 32
+                            radius: 10
+                            color: playMa.containsMouse ? Theme.red : Theme.purpleLight
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: musicWindow.isPlaying ? "󰏤" : "󰐊"
+                                color: Theme.white
+                                font.family: Theme.font
+                                font.pixelSize: 18
+                            }
+
+                            MouseArea {
+                                id: playMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    Quickshell.execDetached(["playerctl", "play-pause"])
+                                    mprisProc.running = true
+                                }
+                            }
+                        }
+
+                        MusicBtn { icon: "󰒭"; cmd: ["playerctl", "next"] }
+                        MusicBtn { icon: ""; cmd: ["playerctl", "shuffle", "Toggle"] }
+                    }
+                }
+            }
+        }
+    }
+
+    component MusicBtn: Rectangle {
+        property string icon: ""
+        property var cmd: []
+        width: 30
+        height: 30
+        radius: 8
+        color: mma.containsMouse ? Theme.bgMain : "transparent"
+
+        Text {
+            anchors.centerIn: parent
+            text: parent.icon
+            color: Theme.white
+            font.family: Theme.font
+            font.pixelSize: 16
+        }
+
+        MouseArea {
+            id: mma
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+                Quickshell.execDetached(parent.cmd)
+                mprisProc.running = true
+            }
+        }
+    }
+}
+</file>
+
+<file path=".gitignore">
+reppomix-output.xml
+</file>
+
+<file path="shell.qml">
+import Quickshell
+import "components/bar"
+import "components/popups"
+
+ShellRoot {
+    Bar {}
+    ActionCenter {}
+    CalendarPopup {}
+    MusicCenter {}
+}
+</file>
+
+<file path="ShellState.qml">
+pragma Singleton
+import QtQuick
+import Quickshell
+import Quickshell.Io
+
+QtObject {
+    id: root
+
+    // Control de menús contextuales (exclusivos entre sí)
+    property string activePopup: ""
+
+    function togglePopup(name) {
+        if (activePopup === name) {
+            activePopup = ""
+        } else {
+            activePopup = name
+        }
+    }
+
+    // Estado en vivo de Niri
+    property var workspaces: []
+    property string activeWindowTitle: ""
+    property string kbLayout: "English"
+
+    // Proceso que actualiza la lista de workspaces y ventanas
+    property var refreshNiri: Process {
+        command: ["sh", "-c", "echo 'WS:'$(niri msg -j workspaces); echo 'WIN:'$(niri msg -j focused-window)"]
+        running: true
+        stdout: SplitParser {
+            onRead: line => {
+                if (line.startsWith("WS:")) {
+                    try {
+                        var list = JSON.parse(line.substring(3))
+                        list.sort((a, b) => a.idx - b.idx)
+                        root.workspaces = list
+                    } catch (e) {}
+                } else if (line.startsWith("WIN:")) {
+                    try {
+                        var win = JSON.parse(line.substring(4))
+                        root.activeWindowTitle = win && win.app_id ? win.app_id : ""
+                    } catch (e) {
+                        root.activeWindowTitle = ""
+                    }
+                }
+            }
+        }
+    }
+
+    // Escucha eventos de Niri en tiempo real (0 retraso)
+    property var niriStream: Process {
+        command: ["niri", "msg", "-j", "event-stream"]
+        running: true
+        stdout: SplitParser {
+            onRead: line => {
+                try {
+                    var ev = JSON.parse(line)
+                    if (ev.WorkspacesChanged || ev.WorkspaceActivated || ev.WindowFocusChanged || ev.WindowOpenedOrChanged || ev.WindowClosed) {
+                        root.refreshNiri.running = true
+                    }
+                    if (ev.KeyboardLayoutsChanged) {
+                        var idx = ev.KeyboardLayoutsChanged.keyboard_layouts.current_idx
+                        root.kbLayout = (idx === 0) ? "English" : "Español"
+                    }
+                    if (ev.KeyboardLayoutSwitched) {
+                        root.kbLayout = (ev.KeyboardLayoutSwitched.idx === 0) ? "English" : "Español"
+                    }
+                } catch (e) {}
+            }
+        }
+    }
+}
+</file>
+
+<file path="Theme.qml">
+pragma Singleton
+import QtQuick
+
+QtObject {
+    readonly property color bgMain: "#1A1B26"
+    readonly property color bgAlt:  "#222330"
+    readonly property color bgHover: "#30304D"
+
+    readonly property color white:  "#F1F1F1"
+    readonly property color blue:   "#7AA2F7"
+    readonly property color red:    "#F7768E"
+    readonly property color green:  "#9ECE6A"
+    readonly property color yellow: "#E0AF68"
+    readonly property color purple: "#4C2F7C"
+    readonly property color purpleLight: "#583794"
+
+    readonly property string font: "JetBrainsMono Nerd Font"
+}
+</file>
+
+</files>
